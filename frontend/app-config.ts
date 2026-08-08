@@ -33,20 +33,20 @@ export interface AppConfig {
 }
 
 export const APP_CONFIG_DEFAULTS: AppConfig = {
-  companyName: 'Murf AI',
-  pageTitle: 'Voice Agent Starter',
-  pageDescription: 'A voice agent powered by Murf Falcon — the fastest TTS API',
+  companyName: 'Swasthya Saarthi',
+  pageTitle: 'Swasthya Saarthi',
+  pageDescription: 'A voice assistant for community health access and appointment support.',
 
   supportsChatInput: true,
   supportsVideoInput: true,
   supportsScreenShare: true,
   isPreConnectBufferEnabled: true,
 
-  logo: '/murf-logo.svg',
-  accent: '#6366F1',
-  logoDark: '/murf-logo-dark.svg',
-  accentDark: '#818cf8',
-  startButtonText: 'Start talking',
+  logo: '/swasthya-saarthi-logo.svg',
+  accent: '#22d3ee',
+  logoDark: '/swasthya-saarthi-logo-dark.svg',
+  accentDark: '#38bdf8',
+  startButtonText: '📞 Start Talking',
 
   // optional: audio visualization configuration
   // audioVisualizerType: 'bar',
