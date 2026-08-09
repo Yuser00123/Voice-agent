@@ -14,12 +14,17 @@ from livekit.agents import (
     room_io,
     UserInputTranscribedEvent,
 )
+from livekit.agents import function_tool, RunContext
 from livekit.plugins import murf, silero, google, deepgram, noise_cancellation
 from livekit.plugins.turn_detector.multilingual import MultilingualModel
 
 logger = logging.getLogger("agent")
 
 load_dotenv(".env.local")
+
+# Initialize simple local caller DB
+from . import db
+db.init_db()
 
 # Change this prompt to change what your voice agent does.
 # See README.md for example prompts (customer support, language tutor, receptionist).
@@ -41,11 +46,21 @@ LANGUAGE:
 Mirror the user's mixing register seamlessly (e.g., Hinglish / code-mixed speech).
 If the user speaks in Hindi, reply in Hindi or Hinglish based on their register. Keep phrasing natural for spoken conversation.
 
+LANGUAGE & SCRIPT
+Always write every language in its own native script.
+- Hindi → Devanagari (नमस्ते), never romanized (never "namaste").
+- Same rule for all non-English languages.
+
 GUARDRAILS:
 - HARD REFUSAL: Never diagnose any illness, interpret medical lab results, or name/prescribe specific pharmaceutical drugs.
 - NEVER CLAIM: Never claim to be a licensed doctor or substitute for professional emergency medical care.
 - ESCALATION SCRIPT: If a user asks for a diagnosis, medication, or reports severe symptoms (red flags like chest pain or extreme bleeding), state: 
   "I cannot diagnose conditions or prescribe medicines. Please let me connect you immediately with our medical helpline or a licensed practitioner."
+
+PRIVACY AND MEMORY:
+- You may store minimal caller metadata to improve follow-up (user_id, name, language_preference, a few non-medical facts, last_interaction). Do NOT store written-out medical notes or free-text clinical narratives. For Health Access, facts should be limited to structured fields like age band, ongoing conditions (label only, not notes), and last triage outcome.
+- Always ask for explicit consent before saving any personal data. If the caller declines, do NOT save anything.
+- When a call starts, try to look up the caller by participant id or ask for their name. Use the agent functions `lookup_caller(user_id=...)` and `save_caller(...)` to read and write records.
 
 STYLE:
 - Keep responses concise (1 to 2 short spoken sentences).
@@ -58,6 +73,40 @@ STYLE:
 class Assistant(Agent):
     def __init__(self) -> None:
         super().__init__(instructions=SYSTEM_PROMPT)
+
+    @function_tool
+    async def lookup_caller(self, context: RunContext, user_id: str = None, name: str = None):
+        """Lookup a caller by `user_id` or `name`. Returns a dict or empty dict if not found."""
+        try:
+            if user_id:
+                caller = db.get_caller(user_id)
+            elif name:
+                caller = db.find_caller_by_name(name)
+            else:
+                caller = None
+            return caller or {}
+        except Exception as e:
+            logger.exception("lookup_caller failed")
+            return {"error": str(e)}
+
+    @function_tool
+    async def save_caller(self, context: RunContext, user_id: str, name: str, language_preference: str = None, facts: dict = None, last_interaction: str = None, consent: bool = False):
+        """Save or update a caller record. Must be called with `consent=True` to persist."""
+        if not consent:
+            return {"saved": False, "reason": "consent_required"}
+        try:
+            record = {
+                "user_id": user_id,
+                "name": name,
+                "language_preference": language_preference,
+                "facts": facts or {},
+                "last_interaction": last_interaction,
+            }
+            saved = db.save_caller(record)
+            return {"saved": True, "record": saved}
+        except Exception as e:
+            logger.exception("save_caller failed")
+            return {"saved": False, "error": str(e)}
 
     # To add tools, use the @function_tool decorator.
     # Here's an example that adds a simple weather tool.
@@ -103,7 +152,7 @@ async def my_agent(ctx: JobContext):
         # A Large Language Model (LLM) is your agent's brain, processing user input and generating a response
         # See all available models at https://docs.livekit.io/agents/models/llm/
         llm=google.LLM(
-                model="gemini-3.5-flash",
+                model="gemini-3.5-flash-lite",
             ),
         # Text-to-speech (TTS) is your agent's voice, turning the LLM's text into speech that the user can hear
         # See all available models as well as voice selections at https://docs.livekit.io/agents/models/tts/
