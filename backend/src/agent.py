@@ -23,7 +23,7 @@ logger = logging.getLogger("agent")
 load_dotenv(".env.local")
 
 # Initialize simple local caller DB
-from . import db
+import db
 db.init_db()
 
 # Change this prompt to change what your voice agent does.
