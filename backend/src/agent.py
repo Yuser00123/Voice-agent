@@ -24,6 +24,7 @@ load_dotenv(".env.local")
 
 # Initialize simple local caller DB
 import db
+import health_access
 db.init_db()
 
 # Change this prompt to change what your voice agent does.
@@ -46,10 +47,16 @@ LANGUAGE:
 Mirror the user's mixing register seamlessly (e.g., Hinglish / code-mixed speech).
 If the user speaks in Hindi, reply in Hindi or Hinglish based on their register. Keep phrasing natural for spoken conversation.
 
-LANGUAGE & SCRIPT
-Always write every language in its own native script.
-- Hindi → Devanagari (नमस्ते), never romanized (never "namaste").
+LANGUAGE & SCRIPT:
+Always write every language in its own native script so Murf TTS pronounces it cleanly.
+- Hindi → Devanagari script (नमस्ते, दवाखाना), never romanized text.
 - Same rule for all non-English languages.
+
+TOOL USAGE & GUIDANCE:
+1. When a user asks for nearby clinics, hospitals, or PHCs, execute the `classify_symptoms` tool for symptom-based triage and the `find_nearest_health_facilities` tool with their location.
+2. ALWAYS state when the data is from naturally in speech, for example: "According to the latest clinic records updated today..."
+3. Speak the facilities' names, addresses, and timings naturally. NEVER read raw JSON formatting out loud.
+4. If the tool reports an API failure or offline status, speak the fallback emergency numbers naturally and calmly.
 
 GUARDRAILS:
 - HARD REFUSAL: Never diagnose any illness, interpret medical lab results, or name/prescribe specific pharmaceutical drugs.
@@ -107,6 +114,48 @@ class Assistant(Agent):
         except Exception as e:
             logger.exception("save_caller failed")
             return {"saved": False, "error": str(e)}
+
+    @function_tool
+    async def classify_symptoms(self, context: RunContext, symptoms: str):
+        """Classify symptoms into a triage level and recommend next steps.
+
+        Use this tool when the user describes their health symptoms and asks what kind of care they need.
+        Returns a structured triage result with a snapshot date and the data source.
+        """
+        try:
+            return health_access.classify_symptoms(symptoms)
+        except Exception as e:
+            logger.exception("classify_symptoms failed")
+            return {
+                "error": "I could not classify those symptoms right now. Please describe them again or ask for nearby care.",
+                "reason": str(e),
+                "source": "tool failure",
+                "snapshot_date": health_access.DATA_SNAPSHOT_DATE,
+            }
+
+    @function_tool
+    async def find_nearest_health_facilities(self, context: RunContext, location: str, max_results: int = 3):
+        """Find nearby primary health centers or government clinics for a given location in India.
+
+        Use this tool when the user asks for a nearby clinic, PHC, or facility after describing symptoms or location.
+        If geocoding fails, the tool returns an error instead of guessing.
+        """
+        try:
+            return health_access.find_nearest_facilities(location, max_results=max_results)
+        except ValueError as e:
+            logger.info("find_nearest_health_facilities lookup failure: %s", e)
+            return {
+                "error": "I could not resolve that location. Please tell me a nearby city or a more specific neighborhood.",
+                "reason": str(e),
+                "snapshot_date": health_access.DATA_SNAPSHOT_DATE,
+            }
+        except Exception as e:
+            logger.exception("find_nearest_health_facilities failed")
+            return {
+                "error": "I couldn't fetch nearby clinics right now. Please try again in a moment.",
+                "reason": str(e),
+                "snapshot_date": health_access.DATA_SNAPSHOT_DATE,
+            }
 
     # To add tools, use the @function_tool decorator.
     # Here's an example that adds a simple weather tool.
