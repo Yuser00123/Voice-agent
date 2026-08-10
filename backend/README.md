@@ -68,6 +68,25 @@ uv run python src/agent.py start
 
 All configuration lives in [`src/agent.py`](src/agent.py).
 
+### Health access tools
+
+The backend now includes two new callable tools:
+
+- `classify_symptoms(symptoms)` — returns a triage level (`green`, `yellow`, or `red`) with a recommendation and the data snapshot date.
+- `find_nearest_health_facilities(location, max_results=3)` — looks up nearby Indian PHCs or government clinics from a built-in facility dataset and uses OpenCage geocoding if `OPENCAGE_API_KEY` is set.
+
+The tool uses a small local dataset of Indian primary health centers and government clinics as the main facility source. If `OPENCAGE_API_KEY` is set, it will also attempt real-time OpenCage geocoding to resolve locations more accurately. This makes the tool robust in environments where external APIs may time out.
+
+### Environment variables for health access
+
+Add the following variable to `.env.local` if you want geocoding support:
+
+```bash
+OPENCAGE_API_KEY=your_opencage_api_key_here
+```
+
+If you do not set `OPENCAGE_API_KEY`, the facility lookup still works for known cities using local coordinates.
+
 ### System prompt
 
 The `SYSTEM_PROMPT` constant at the top of `agent.py` controls what your agent does. Change it to build any voice-powered use case.
